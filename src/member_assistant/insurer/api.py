@@ -4,7 +4,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
-from member_assistant.database import Claim, Member, engine
+from member_assistant.insurer.database import Claim, Member, engine
 
 app = FastAPI(title="Mock Insurer API")
 
