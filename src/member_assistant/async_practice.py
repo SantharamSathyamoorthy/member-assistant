@@ -16,10 +16,7 @@ async def main() -> None:
     print(f"One by one: {time.perf_counter() - start:.1f}s")
 
     start = time.perf_counter()
-    await asyncio.gather(
-        fetch("member", 2), 
-        fetch("assistant", 2)
-        )
+    await asyncio.gather(fetch("member", 2), fetch("assistant", 2))
     print(f"Together: {time.perf_counter() - start:.1f}s")
 
 

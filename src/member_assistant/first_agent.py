@@ -111,8 +111,6 @@ async def main() -> None:
             break
         result = await Runner.run(agent, question, context=context)
         print(f"Agent: {result.final_output}")
-        
-    
 
 
 if __name__ == "__main__":
