@@ -1,11 +1,9 @@
 from agents import (
     Agent,
     OpenAIChatCompletionsModel,
-    handoff,
     set_default_openai_key,
     set_tracing_disabled,
 )
-from agents.extensions import handoff_filters
 from openai import AsyncOpenAI
 
 from member_assistant.assistant.tools import (
@@ -31,8 +29,6 @@ if settings.use_ollama:
 
 
 SHARED_RULES = (
-    "The transfer is complete: you are now speaking directly to the member. "
-    "Never say you will transfer them. "
     "The member is already signed in. Never ask for a member ID. "
     "If the system is unavailable, say only that and suggest trying later. "
     "Never guess details."
@@ -64,21 +60,6 @@ claims_agent = Agent[MemberContext](
     tools=[list_claims, get_claim],
 )
 
-triage_agent = Agent[MemberContext](
-    name="Triage agent",
-    instructions=(
-        "You are the receptionist for a health insurer. "
-        "Hand off plan questions to the Member agent. "
-        "Hand off claims questions to the Claims agent. "
-        "Do not answer those questions yourself."
-    ),
-    model=model,
-    handoffs=[
-        handoff(member_agent, input_filter=handoff_filters.remove_all_tools),
-        handoff(claims_agent, input_filter=handoff_filters.remove_all_tools),
-    ],
-)
-
 
 manager_agent = Agent[MemberContext](
     name="Manager agent",
@@ -97,7 +78,10 @@ manager_agent = Agent[MemberContext](
         ),
         claims_agent.as_tool(
             tool_name="ask_claims_agent",
-            tool_description="Answers questions about the member's claims.",
+            tool_description=(
+                "Answers questions about the member's claims. "
+                "Include the claim ID if the member gave one."
+            ),
         ),
     ],
 )

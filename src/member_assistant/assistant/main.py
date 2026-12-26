@@ -2,7 +2,7 @@ import asyncio
 
 from agents import Runner
 
-from member_assistant.assistant.team import triage_agent,manager_agent
+from member_assistant.assistant.team import manager_agent
 from member_assistant.assistant.tools import MemberContext
 from member_assistant.config import settings
 
