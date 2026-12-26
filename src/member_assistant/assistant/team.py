@@ -78,3 +78,26 @@ triage_agent = Agent[MemberContext](
         handoff(claims_agent, input_filter=handoff_filters.remove_all_tools),
     ],
 )
+
+
+manager_agent = Agent[MemberContext](
+    name="Manager agent",
+    instructions=(
+        "You are the assistant for a health insurer. "
+        "Use ask_member_agent for plan questions and "
+        "ask_claims_agent for claims questions. "
+        "If the member asks about both, call both tools, "
+        "then answer every part in one reply. Never guess details."
+    ),
+    model=model,
+    tools=[
+        member_agent.as_tool(
+            tool_name="ask_member_agent",
+            tool_description="Answers questions about the member's plan and deductible.",
+        ),
+        claims_agent.as_tool(
+            tool_name="ask_claims_agent",
+            tool_description="Answers questions about the member's claims.",
+        ),
+    ],
+)

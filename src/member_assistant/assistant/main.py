@@ -2,7 +2,7 @@ import asyncio
 
 from agents import Runner
 
-from member_assistant.assistant.team import triage_agent
+from member_assistant.assistant.team import triage_agent,manager_agent
 from member_assistant.assistant.tools import MemberContext
 from member_assistant.config import settings
 
@@ -15,7 +15,7 @@ async def main() -> None:
         question = input("\nYou: ").strip()
         if question.lower() in {"", "exit"}:
             break
-        result = await Runner.run(triage_agent, question, context=context)
+        result = await Runner.run(manager_agent, question, context=context)
         print(f"Agent: {result.final_output}")
 
 
