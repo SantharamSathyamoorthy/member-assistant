@@ -1,52 +1,118 @@
 import asyncio
+from dataclasses import dataclass
 
-from agents import Agent, Runner, function_tool, set_default_openai_key
+from agents import (
+    Agent,
+    Runner,
+    OpenAIChatCompletionsModel,
+    set_tracing_disabled,
+    function_tool,
+    set_default_openai_key,
+    RunContextWrapper,
+)
+from openai import AsyncOpenAI
+from pydantic import BaseModel
+
 
 from member_assistant.config import settings
 
 set_default_openai_key(settings.openai_api_key.get_secret_value())
 
+
+class Plan(BaseModel):
+    name: str
+    deductible: int
+
+
+@dataclass
+class MemberContext:
+    member_id: str
+
+
+class Claim(BaseModel):
+    claim_id: str
+    amount: float
+    status: str
+    member_id: str
+
+
+CLAIMS = {
+    "C100": Claim(member_id="M001", claim_id="C100", amount=1200.0, status="approved"),
+    "C101": Claim(member_id="M002", claim_id="C101", amount=300.0, status="pending"),
+}
+
 PLANS = {
-    "M001": "Gold plan, $500 deductible",
-    "M002": "Silver plan, $1500 deductible",
+    "M001": Plan(name="Gold plan", deductible=500),
+    "M002": Plan(name="Silver plan", deductible=1500),
 }
 
 
 @function_tool
-def get_plan(member_id: str) -> str:
-    """Get the health plan for a member.
+def get_plan(ctx: RunContextWrapper[MemberContext]) -> str:
+    """Get the health plan for the signed-in member.
 
     Args:
-        member_id: The member's ID, for example M001.
+        ctx: The run context containing the member's ID.
     """
-    print(f"[tool called: {member_id}]")
-    return PLANS.get(member_id, "Member not found")
-    # TODO 1: return the plan, or "Member not found" if the ID isn't in PLANS
+    print(f"[tool called: {ctx.context.member_id}]")
+    plans = PLANS.get(ctx.context.member_id)
+    if plans is None:
+        return "Member not found"
+    return plans.model_dump_json()
 
 
-agent = Agent(
+@function_tool
+def get_claim(ctx: RunContextWrapper[MemberContext], claim_id: str) -> str:
+    """Get the claim details for a claim.
+
+    Args:
+        claim_id: The claim's ID, for example C100.
+    """
+    print(f"[tool called: {claim_id}]")
+    member_id = ctx.context.member_id
+
+    claim = CLAIMS.get(claim_id)
+    if claim is None or claim.member_id != member_id:
+        return "Claim not found"
+    return claim.model_dump_json()
+
+
+model = None
+if settings.use_ollama:
+    set_tracing_disabled(True)
+    model = OpenAIChatCompletionsModel(
+        model="llama3.2",
+        openai_client=AsyncOpenAI(
+            base_url="http://localhost:11434/v1", api_key="ollama"
+        ),
+    )
+
+agent = Agent[MemberContext](
     name="Member agent",
     instructions=(
         "You are a member assistant for a health insurer. "
         "Use get_plan for any question about a member's plan. "
-        "If the member is not found, say so and ask them to check the ID. "
+        "Use get_claim for any question about a claim. "
+        "The member is already signed in. Never ask for a member ID. If a claim is not found, ask them to check the claim ID."
         "Never guess plan details."
     ),
-    tools=[get_plan],
+    model=model,
+    tools=[get_plan, get_claim],
 )
 
 
 async def main() -> None:
-    question1 = "What plan is member M001 on?"
-    question2 = "What plan is member M999 on?"
-    question3 = "What is a deductible?"
-    result = await asyncio.gather(
-        Runner.run(agent, question1),
-        Runner.run(agent, question2),
-        Runner.run(agent, question3),
-    )
-    for r in result:
-        print(r.final_output)
+    context = MemberContext(member_id="M001")
+    print(f"Model: {'Ollama' if settings.use_ollama else 'OpenAI'}")
+
+    while True:
+        question = input("\nYou: ").strip()
+        if question.lower() in {"", "exit"}:
+            break
+        result = await Runner.run(agent, question, context=context)
+        print(f"Agent: {result.final_output}")
+        
+    
 
 
 if __name__ == "__main__":
