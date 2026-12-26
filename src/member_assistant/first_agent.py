@@ -3,16 +3,15 @@ from dataclasses import dataclass
 
 from agents import (
     Agent,
-    Runner,
     OpenAIChatCompletionsModel,
-    set_tracing_disabled,
+    RunContextWrapper,
+    Runner,
     function_tool,
     set_default_openai_key,
-    RunContextWrapper,
+    set_tracing_disabled,
 )
 from openai import AsyncOpenAI
 from pydantic import BaseModel
-
 
 from member_assistant.config import settings
 
