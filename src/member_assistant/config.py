@@ -7,6 +7,7 @@ class Settings(BaseSettings):
 
     openai_api_key: SecretStr
     use_ollama: bool = False
+    insurer_api_url: str = "http://127.0.0.1:8000"
 
 
 settings = Settings()

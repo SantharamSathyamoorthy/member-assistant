@@ -1104,6 +1104,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi", extra = ["standard"] },
+    { name = "httpx" },
     { name = "openai-agents" },
     { name = "pydantic-settings" },
     { name = "sqlmodel" },
@@ -1118,6 +1119,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", extras = ["standard"], specifier = ">=0.168.5" },
+    { name = "httpx", specifier = ">=0.29.0" },
     { name = "openai-agents", specifier = ">=0.30.0" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },
     { name = "sqlmodel", specifier = ">=0.0.52" },

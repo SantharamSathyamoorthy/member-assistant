@@ -1,6 +1,8 @@
 import asyncio
 from dataclasses import dataclass
+from urllib.parse import quote
 
+import httpx
 from agents import (
     Agent,
     OpenAIChatCompletionsModel,
@@ -11,16 +13,24 @@ from agents import (
     set_tracing_disabled,
 )
 from openai import AsyncOpenAI
-from pydantic import BaseModel
 
 from member_assistant.config import settings
 
 set_default_openai_key(settings.openai_api_key.get_secret_value())
 
 
-class Plan(BaseModel):
-    name: str
-    deductible: int
+async def call_api(path: str) -> str:
+    try:
+        async with httpx.AsyncClient(
+            base_url=settings.insurer_api_url, timeout=10
+        ) as client:
+            response = await client.get(path)
+            if response.status_code == 404:
+                return response.json()["detail"]
+            response.raise_for_status()  # other failures become exceptions
+            return response.text
+    except httpx.HTTPError:
+        return "The insurer system is unavailable. Ask the member to try again later."
 
 
 @dataclass
@@ -28,52 +38,30 @@ class MemberContext:
     member_id: str
 
 
-class Claim(BaseModel):
-    claim_id: str
-    amount: float
-    status: str
-    member_id: str
-
-
-CLAIMS = {
-    "C100": Claim(member_id="M001", claim_id="C100", amount=1200.0, status="approved"),
-    "C101": Claim(member_id="M002", claim_id="C101", amount=300.0, status="pending"),
-}
-
-PLANS = {
-    "M001": Plan(name="Gold plan", deductible=500),
-    "M002": Plan(name="Silver plan", deductible=1500),
-}
+@function_tool
+async def get_plan(ctx: RunContextWrapper[MemberContext]) -> str:
+    """Get the health plan for the signed-in member."""
+    print("[tool called: get_plan]")
+    return await call_api(f"/members/{ctx.context.member_id}/plan")
 
 
 @function_tool
-def get_plan(ctx: RunContextWrapper[MemberContext]) -> str:
-    """Get the health plan for the signed-in member.
-
-    Args:
-        ctx: The run context containing the member's ID.
-    """
-    print(f"[tool called: {ctx.context.member_id}]")
-    plans = PLANS.get(ctx.context.member_id)
-    if plans is None:
-        return "Member not found"
-    return plans.model_dump_json()
+async def list_claims(ctx: RunContextWrapper[MemberContext]) -> str:
+    """List all claims belonging to the signed-in member."""
+    print("[tool called: list_claims]")
+    return await call_api(f"/members/{ctx.context.member_id}/claims")
 
 
 @function_tool
-def get_claim(ctx: RunContextWrapper[MemberContext], claim_id: str) -> str:
-    """Get the claim details for a claim.
+async def get_claim(ctx: RunContextWrapper[MemberContext], claim_id: str) -> str:
+    """Get one claim belonging to the signed-in member.
 
     Args:
         claim_id: The claim's ID, for example C100.
     """
-    print(f"[tool called: {claim_id}]")
-    member_id = ctx.context.member_id
-
-    claim = CLAIMS.get(claim_id)
-    if claim is None or claim.member_id != member_id:
-        return "Claim not found"
-    return claim.model_dump_json()
+    print(f"[tool called: get_claim {claim_id}]")
+    safe_id = quote(claim_id, safe="")
+    return await call_api(f"/members/{ctx.context.member_id}/claims/{safe_id}")
 
 
 model = None
@@ -90,13 +78,16 @@ agent = Agent[MemberContext](
     name="Member agent",
     instructions=(
         "You are a member assistant for a health insurer. "
-        "Use get_plan for any question about a member's plan. "
-        "Use get_claim for any question about a claim. "
-        "The member is already signed in. Never ask for a member ID. If a claim is not found, ask them to check the claim ID."
-        "Never guess plan details."
+        "The member is already signed in. Never ask for a member ID. "
+        "Use get_plan for questions about their plan. "
+        "Use list_claims when they ask about all their claims. "
+        "Use get_claim when they give a claim ID. "
+        "If a claim is not found, ask them to check the claim ID. "
+        "If the system is unavailable, say only that and suggest trying later. "
+        "Never guess plan or claim details."
     ),
     model=model,
-    tools=[get_plan, get_claim],
+    tools=[get_plan, list_claims, get_claim],
 )
 
 
